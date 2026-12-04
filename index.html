@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#F4F5FA" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0B1120" media="(prefers-color-scheme: dark)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Tâm Lý Quiz" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>Ôn Tập Tâm Lý Đại Cương</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-badge" aria-hidden="true">🧠</div>
+        <div class="brand-text">
+          <h1>Tâm Lý Đại Cương</h1>
+          <span id="modeSubtitle" class="subtitle">Tất cả 205 câu • Đảo ngẫu nhiên</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button id="btnTheme" class="icon-btn" type="button" aria-label="Đổi giao diện sáng tối" title="Sáng / Tối">
+          <svg id="iconSun" class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="5"></circle>
+            <line x1="12" y1="1" x2="12" y2="3"></line>
+            <line x1="12" y1="21" x2="12" y2="23"></line>
+            <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+            <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+            <line x1="1" y1="12" x2="3" y2="12"></line>
+            <line x1="21" y1="12" x2="23" y2="12"></line>
+            <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+            <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+          </svg>
+          <svg id="iconMoon" class="svg-icon hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <button id="btnSettings" class="icon-btn" type="button" aria-label="Cài đặt" title="Cài đặt">
+          <svg class="svg-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Progress & Stats Strip -->
+    <section class="progress-section" aria-label="Tiến độ học tập">
+      <div class="stats-row">
+        <div class="progress-counter">
+          <span id="progressCount" class="counter-strong">1 / 205</span>
+        </div>
+        <div class="stats-pills">
+          <span class="stat-pill stat-streak" title="Chuỗi đúng liên tiếp">🔥 <span id="statStreak">0</span></span>
+          <span class="stat-pill stat-correct" title="Số câu đúng">✓ <span id="statCorrect">0</span></span>
+          <span class="stat-pill stat-wrong" title="Số câu sai">✗ <span id="statWrong">0</span></span>
+        </div>
+      </div>
+      <div class="progress-track">
+        <div id="progressFill" class="progress-fill" style="width: 0%"></div>
+      </div>
+    </section>
+
+    <!-- Main Study Area -->
+    <main class="stage" id="quizStage">
+      <div id="quizCardView" class="quiz-view">
+        <article id="questionCard" class="question-card">
+          <div class="card-meta">
+            <div class="meta-left">
+              <span id="questionLabel" class="q-badge">Câu 1</span>
+              <span id="questionStatusTag" class="q-tag hidden">Hay sai</span>
+            </div>
+            <div class="meta-actions">
+              <button id="btnPeek" class="mini-btn" type="button" title="Xem đáp án nhanh">
+                <svg class="mini-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+                <span>Gợi ý</span>
+              </button>
+              <button id="btnBookmark" class="mini-btn" type="button" aria-label="Lưu câu hỏi" title="Đánh dấu câu này">
+                <svg id="starOutline" class="mini-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                </svg>
+                <svg id="starFilled" class="mini-svg hidden" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <h2 id="questionText" class="question-text">Đang tải câu hỏi...</h2>
+        </article>
+
+        <div id="optionsList" class="options-list" role="radiogroup" aria-label="Các phương án trả lời">
+          <!-- Options injected by JS -->
+        </div>
+
+        <!-- Inline Feedback Banner when answered wrong or peeked -->
+        <div id="feedbackBar" class="feedback-bar hidden">
+          <div class="feedback-msg">
+            <span id="feedbackIcon" class="feedback-icon">💡</span>
+            <span id="feedbackText">Chạm vào đáp án đúng hoặc Tiếp tục</span>
+          </div>
+          <button id="btnNextQuestion" class="next-btn" type="button">
+            Tiếp tục →
+          </button>
+        </div>
+      </div>
+
+      <!-- Empty State (e.g. No wrong or bookmarked questions) -->
+      <div id="emptyStateView" class="state-card hidden">
+        <div id="emptyEmoji" class="state-emoji">✨</div>
+        <h2 id="emptyTitle">Chưa có câu nào</h2>
+        <p id="emptyDesc">Bạn chưa có câu hỏi nào trong danh sách này.</p>
+        <button id="btnBackAll" class="primary-cta" type="button">Quay lại Tất cả câu hỏi</button>
+      </div>
+
+      <!-- Round Summary View -->
+      <div id="summaryView" class="state-card hidden">
+        <div class="state-emoji">🎉</div>
+        <h2>Hoàn thành vòng ôn tập!</h2>
+        <p id="summarySubtitle" class="summary-sub">Bạn đã đi qua toàn bộ câu hỏi trong bộ này.</p>
+
+        <div class="summary-grid">
+          <div class="summary-stat">
+            <span class="summary-val" id="sumAccuracy">0%</span>
+            <span class="summary-lbl">Chính xác</span>
+          </div>
+          <div class="summary-stat">
+            <span class="summary-val" id="sumCorrect">0</span>
+            <span class="summary-lbl">Đúng</span>
+          </div>
+          <div class="summary-stat">
+            <span class="summary-val" id="sumBestStreak">0</span>
+            <span class="summary-lbl">Chuỗi cao nhất</span>
+          </div>
+        </div>
+
+        <div class="summary-actions">
+          <button id="btnReviewWrong" class="primary-cta accent-warn hidden" type="button">
+            Ôn ngay <span id="sumWrongCount">0</span> câu làm sai
+          </button>
+          <button id="btnRestartRound" class="primary-cta" type="button">
+            Làm vòng mới (Đảo ngẫu nhiên)
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Mode Navigation -->
+    <nav class="bottom-nav" aria-label="Chế độ học">
+      <button class="nav-tab active" data-mode="all" type="button">
+        <span class="nav-icon">📚</span>
+        <span class="nav-label">Tất cả</span>
+        <span id="badgeAll" class="nav-badge">205</span>
+      </button>
+      <button class="nav-tab" data-mode="wrong" type="button">
+        <span class="nav-icon">🎯</span>
+        <span class="nav-label">Hay sai</span>
+        <span id="badgeWrong" class="nav-badge badge-warn">0</span>
+      </button>
+      <button class="nav-tab" data-mode="bookmarked" type="button">
+        <span class="nav-icon">⭐</span>
+        <span class="nav-label">Đã lưu</span>
+        <span id="badgeSaved" class="nav-badge">0</span>
+      </button>
+      <button id="btnOpenSearch" class="nav-tab" type="button">
+        <span class="nav-icon">🔍</span>
+        <span class="nav-label">Tra cứu</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Settings Bottom Sheet -->
+  <div id="settingsModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="sheet-panel">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h3 id="settingsTitle">Cài đặt học thuộc</h3>
+        <button class="sheet-close" data-close="settingsModal" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <div class="sheet-body">
+        <div class="setting-group">
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Đảo thứ tự câu hỏi</div>
+              <div class="setting-desc">Xáo trộn ngẫu nhiên toàn bộ câu hỏi</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="optShuffleQ" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Đảo vị trí đáp án A/B/C/D</div>
+              <div class="setting-desc">Tránh học vẹt theo vị trí chữ cái</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="optShuffleA" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Tự nhảy câu khi trả lời đúng</div>
+              <div class="setting-desc">Chọn đúng tự động chuyển câu tiếp theo</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="optAutoNext" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Tốc độ nhảy câu</div>
+              <div class="setting-desc">Thời gian nhìn đáp án xanh trước khi qua câu</div>
+            </div>
+            <select id="optDelay" class="select-input">
+              <option value="280">Nhanh (0.3s)</option>
+              <option value="450" selected>Vừa (0.45s)</option>
+              <option value="850">Chậm (0.85s)</option>
+            </select>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Âm thanh phản hồi</div>
+              <div class="setting-desc">Tiếng ting nhẹ khi chọn đúng / sai</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="optSound" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Rung nhẹ (Android)</div>
+              <div class="setting-desc">Phản hồi xúc giác khi chạm đáp án</div>
+            </div>
+            <label class="switch">
+              <input type="checkbox" id="optVibrate" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="setting-section-title">Chọn phần học (Chế độ Tất cả)</div>
+          <div id="chunkSelector" class="chunk-grid">
+            <button class="chunk-btn active" data-chunk="all" type="button">Tất cả (205)</button>
+            <button class="chunk-btn" data-chunk="0" type="button">Phần 1 (1–50)</button>
+            <button class="chunk-btn" data-chunk="1" type="button">Phần 2 (51–100)</button>
+            <button class="chunk-btn" data-chunk="2" type="button">Phần 3 (101–150)</button>
+            <button class="chunk-btn" data-chunk="3" type="button">Phần 4 (151–205)</button>
+          </div>
+        </div>
+
+        <div class="setting-actions">
+          <button id="btnReshuffleNow" class="secondary-btn" type="button">🔀 Đảo lại bộ câu hỏi ngay</button>
+          <button id="btnClearWrong" class="danger-btn" type="button">🗑️ Xóa danh sách câu hay sai</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search / Browse Bottom Sheet -->
+  <div id="searchModal" class="sheet-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="searchTitle">
+    <div class="sheet-panel sheet-tall">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h3 id="searchTitle">Tra cứu 205 câu & đáp án</h3>
+        <button class="sheet-close" data-close="searchModal" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <div class="search-toolbar">
+        <div class="search-input-wrap">
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input id="searchInput" type="search" placeholder="Tìm từ khóa (vd: Freud, tri giac, S-R)..." autocomplete="off" />
+          <button id="btnClearSearch" class="clear-search hidden" type="button" aria-label="Xóa tìm kiếm">✕</button>
+        </div>
+        <div class="search-filters">
+          <button class="filter-chip active" data-filter="all" type="button">Tất cả</button>
+          <button class="filter-chip" data-filter="wrong" type="button">Hay sai</button>
+          <button class="filter-chip" data-filter="bookmarked" type="button">Đã lưu</button>
+        </div>
+      </div>
+      <div id="searchResults" class="search-results">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+  </div>
+
+  <script src="questions.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
