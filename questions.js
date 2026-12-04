@@ -2385,7 +2385,7 @@ window.QUESTIONS = [
       "Cá thể",
       "Nhân cách"
     ],
-    "answerIndex": 3
+    "answerIndex": 0
   },
   {
     "id": 200,
