@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'tamly_quiz_state_v1';
+  const STORAGE_KEY = 'tamly_quiz_state_v2';
+  const LEGACY_KEY = 'tamly_quiz_state_v1';
   const ALL_QUESTIONS = Array.isArray(window.QUESTIONS) ? window.QUESTIONS : [];
 
   const CHUNKS = {
@@ -13,6 +14,15 @@
   };
 
   const LETTERS = ['A', 'B', 'C', 'D'];
+
+  const createEmptySession = () => ({
+    deckIds: [],
+    deckIndex: 0,
+    correct: 0,
+    wrong: 0,
+    streak: 0,
+    bestStreak: 0,
+  });
 
   const defaultState = {
     mode: 'all', // 'all' | 'wrong' | 'bookmarked'
@@ -26,15 +36,14 @@
       sound: true,
       vibrate: true,
     },
+    completedIds: [],
     wrongIds: [],
+    wrongCounts: {},
     bookmarkedIds: [],
-    deckIds: [],
-    deckIndex: 0,
-    stats: {
-      correct: 0,
-      wrong: 0,
-      streak: 0,
-      bestStreak: 0,
+    sessions: {
+      all: createEmptySession(),
+      wrong: createEmptySession(),
+      bookmarked: createEmptySession(),
     },
   };
 
@@ -55,6 +64,8 @@
     btnSettings: document.getElementById('btnSettings'),
 
     progressCount: document.getElementById('progressCount'),
+    savedIndicator: document.getElementById('savedIndicator'),
+    doneTotalCount: document.getElementById('doneTotalCount'),
     progressFill: document.getElementById('progressFill'),
     statStreak: document.getElementById('statStreak'),
     statCorrect: document.getElementById('statCorrect'),
@@ -85,6 +96,7 @@
     emptyDesc: document.getElementById('emptyDesc'),
     btnBackAll: document.getElementById('btnBackAll'),
 
+    summarySubtitle: document.getElementById('summarySubtitle'),
     sumAccuracy: document.getElementById('sumAccuracy'),
     sumCorrect: document.getElementById('sumCorrect'),
     sumBestStreak: document.getElementById('sumBestStreak'),
@@ -108,7 +120,9 @@
     optSound: document.getElementById('optSound'),
     optVibrate: document.getElementById('optVibrate'),
     chunkBtns: document.querySelectorAll('.chunk-btn'),
-    btnReshuffleNow: document.getElementById('btnReshuffleNow'),
+    remainingCount: document.getElementById('remainingCount'),
+    btnShuffleRemaining: document.getElementById('btnShuffleRemaining'),
+    btnResetAllProgress: document.getElementById('btnResetAllProgress'),
     btnClearWrong: document.getElementById('btnClearWrong'),
 
     searchInput: document.getElementById('searchInput'),
@@ -120,23 +134,52 @@
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return structuredClone(defaultState);
-      const parsed = JSON.parse(raw);
-      return {
-        ...structuredClone(defaultState),
-        ...parsed,
-        settings: {
-          ...defaultState.settings,
-          ...(parsed.settings || {}),
-        },
-        stats: {
-          ...defaultState.stats,
-          ...(parsed.stats || {}),
-        },
-      };
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          ...structuredClone(defaultState),
+          ...parsed,
+          settings: { ...defaultState.settings, ...(parsed.settings || {}) },
+          sessions: {
+            all: { ...createEmptySession(), ...(parsed.sessions?.all || {}) },
+            wrong: { ...createEmptySession(), ...(parsed.sessions?.wrong || {}) },
+            bookmarked: { ...createEmptySession(), ...(parsed.sessions?.bookmarked || {}) },
+          },
+        };
+      }
+
+      // Migrate from v1 if present
+      const legacyRaw = localStorage.getItem(LEGACY_KEY);
+      if (legacyRaw) {
+        const leg = JSON.parse(legacyRaw);
+        const migrated = structuredClone(defaultState);
+        migrated.mode = leg.mode || 'all';
+        migrated.chunk = leg.chunk || 'all';
+        migrated.theme = leg.theme || migrated.theme;
+        migrated.settings = { ...migrated.settings, ...(leg.settings || {}) };
+        migrated.wrongIds = Array.isArray(leg.wrongIds) ? leg.wrongIds : [];
+        migrated.bookmarkedIds = Array.isArray(leg.bookmarkedIds) ? leg.bookmarkedIds : [];
+        if (Array.isArray(leg.deckIds) && leg.deckIds.length > 0) {
+          const idx = Number(leg.deckIndex) || 0;
+          migrated.sessions[migrated.mode] = {
+            deckIds: leg.deckIds,
+            deckIndex: idx,
+            correct: leg.stats?.correct || 0,
+            wrong: leg.stats?.wrong || 0,
+            streak: leg.stats?.streak || 0,
+            bestStreak: leg.stats?.bestStreak || 0,
+          };
+          if (migrated.mode === 'all' && idx > 0) {
+            const wrongSet = new Set(migrated.wrongIds);
+            migrated.completedIds = leg.deckIds.slice(0, idx).filter((id) => !wrongSet.has(id));
+          }
+        }
+        return migrated;
+      }
     } catch {
-      return structuredClone(defaultState);
+      // Fallback to fresh state
     }
+    return structuredClone(defaultState);
   }
 
   function saveState() {
@@ -145,6 +188,13 @@
     } catch {
       // Ignore storage quota errors
     }
+  }
+
+  function getSession(mode = state.mode) {
+    if (!state.sessions[mode]) {
+      state.sessions[mode] = createEmptySession();
+    }
+    return state.sessions[mode];
   }
 
   function shuffleArray(arr) {
@@ -166,27 +216,53 @@
   }
 
   function getPoolIds(mode, chunkKey) {
+    const validSet = new Set(ALL_QUESTIONS.map((q) => q.id));
     if (mode === 'wrong') {
-      return state.wrongIds.filter((id) => ALL_QUESTIONS.some((q) => q.id === id));
+      return state.wrongIds.filter((id) => validSet.has(id));
     }
     if (mode === 'bookmarked') {
-      return state.bookmarkedIds.filter((id) => ALL_QUESTIONS.some((q) => q.id === id));
+      return state.bookmarkedIds.filter((id) => validSet.has(id));
     }
     const [start, end] = CHUNKS[chunkKey] || CHUNKS.all;
     return ALL_QUESTIONS.slice(start, end).map((q) => q.id);
   }
 
-  function buildDeck(resetStats = false) {
+  function getRemainingInPool(chunkKey = state.chunk) {
+    const completedSet = new Set(state.completedIds);
+    return getPoolIds('all', chunkKey).filter((id) => !completedSet.has(id));
+  }
+
+  function buildDeck(mode = state.mode, { onlyRemaining = false, resetStats = true } = {}) {
     clearTimeout(autoNextTimer);
-    let ids = getPoolIds(state.mode, state.chunk);
-    if (state.settings.shuffleQuestions) {
+    let ids = getPoolIds(mode, state.chunk);
+
+    if (mode === 'all' && onlyRemaining) {
+      const completedSet = new Set(state.completedIds);
+      const undone = ids.filter((id) => !completedSet.has(id));
+      if (undone.length > 0) {
+        ids = undone;
+      }
+    }
+
+    if (mode === 'wrong') {
+      // Shuffle first, then prioritize questions missed more often
+      ids = shuffleArray(ids);
+      if (state.settings.shuffleQuestions) {
+        ids.sort((a, b) => (state.wrongCounts[b] || 1) - (state.wrongCounts[a] || 1));
+      }
+    } else if (state.settings.shuffleQuestions) {
       ids = shuffleArray(ids);
     }
-    state.deckIds = ids;
-    state.deckIndex = 0;
-    if (resetStats) {
-      state.stats = { correct: 0, wrong: 0, streak: 0, bestStreak: 0 };
-    }
+
+    const prev = getSession(mode);
+    state.sessions[mode] = {
+      deckIds: ids,
+      deckIndex: 0,
+      correct: resetStats ? 0 : prev.correct,
+      wrong: resetStats ? 0 : prev.wrong,
+      streak: resetStats ? 0 : prev.streak,
+      bestStreak: resetStats ? 0 : prev.bestStreak,
+    };
     saveState();
   }
 
@@ -194,7 +270,6 @@
     return ALL_QUESTIONS.find((q) => q.id === id);
   }
 
-  // Soft Web Audio feedback (safe for iOS Safari)
   function playTone(type) {
     if (!state.settings.sound) return;
     try {
@@ -211,8 +286,8 @@
 
       if (type === 'good') {
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(587.33, now); // D5
-        osc.frequency.exponentialRampToValueAtTime(880, now + 0.09); // A5
+        osc.frequency.setValueAtTime(587.33, now);
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.09);
         gain.gain.setValueAtTime(0.08, now);
         gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
         osc.start(now);
@@ -250,18 +325,28 @@
   }
 
   function updateHeaderAndBadges() {
-    const totalPool = getPoolIds(state.mode, state.chunk).length;
-    el.badgeAll.textContent = ALL_QUESTIONS.length;
+    const sess = getSession();
+    const poolIds = getPoolIds(state.mode, state.chunk);
+    const totalPool = poolIds.length;
+    const remainingAll = getRemainingInPool('all').length;
+    const doneAll = ALL_QUESTIONS.length - remainingAll;
+
+    el.badgeAll.textContent = remainingAll > 0 && remainingAll < ALL_QUESTIONS.length ? remainingAll : ALL_QUESTIONS.length;
     el.badgeWrong.textContent = state.wrongIds.length;
     el.badgeWrong.classList.toggle('hidden', state.wrongIds.length === 0);
     el.badgeSaved.textContent = state.bookmarkedIds.length;
+    el.doneTotalCount.textContent = `${doneAll}/${ALL_QUESTIONS.length}`;
+
+    if (el.remainingCount) {
+      el.remainingCount.textContent = getRemainingInPool(state.chunk).length;
+    }
 
     let sub = '';
     if (state.mode === 'all') {
       const chunkText = state.chunk === 'all' ? `Tất cả ${totalPool} câu` : `Phần ${Number(state.chunk) + 1} (${totalPool} câu)`;
       sub = `${chunkText} • ${state.settings.shuffleQuestions ? 'Đảo ngẫu nhiên' : 'Theo thứ tự'}`;
     } else if (state.mode === 'wrong') {
-      sub = `Ôn câu hay sai (${state.wrongIds.length} câu)`;
+      sub = `Ôn câu hay sai (${state.wrongIds.length} câu cần ôn)`;
     } else {
       sub = `Câu đã đánh dấu (${state.bookmarkedIds.length} câu)`;
     }
@@ -271,13 +356,13 @@
       tab.classList.toggle('active', tab.dataset.mode === state.mode);
     });
 
-    el.statStreak.textContent = state.stats.streak;
-    el.statCorrect.textContent = state.stats.correct;
-    el.statWrong.textContent = state.stats.wrong;
+    el.statStreak.textContent = sess.streak;
+    el.statCorrect.textContent = sess.correct;
+    el.statWrong.textContent = sess.wrong;
 
-    const currentQ = state.deckIds[state.deckIndex];
-    if (currentQ !== undefined) {
-      const isSaved = state.bookmarkedIds.includes(currentQ);
+    const currentQId = sess.deckIds[sess.deckIndex];
+    if (currentQId !== undefined) {
+      const isSaved = state.bookmarkedIds.includes(currentQId);
       el.btnBookmark.classList.toggle('active', isSaved);
       el.starOutline.classList.toggle('hidden', isSaved);
       el.starFilled.classList.toggle('hidden', !isSaved);
@@ -285,11 +370,11 @@
   }
 
   function renderCurrentView() {
-    updateHeaderAndBadges();
-
+    const sess = getSession();
     const poolCount = getPoolIds(state.mode, state.chunk).length;
 
-    if (state.deckIds.length === 0 && poolCount === 0) {
+    if (sess.deckIds.length === 0 && poolCount === 0) {
+      updateHeaderAndBadges();
       el.quizCardView.classList.add('hidden');
       el.summaryView.classList.add('hidden');
       el.emptyStateView.classList.remove('hidden');
@@ -309,11 +394,14 @@
       return;
     }
 
-    if (state.deckIds.length === 0) {
-      buildDeck(false);
+    if (sess.deckIds.length === 0) {
+      buildDeck(state.mode, { onlyRemaining: state.mode === 'all', resetStats: false });
     }
 
-    if (state.deckIndex >= state.deckIds.length) {
+    updateHeaderAndBadges();
+
+    const activeSess = getSession();
+    if (activeSess.deckIndex >= activeSess.deckIds.length) {
       showSummary();
       return;
     }
@@ -331,31 +419,36 @@
     hasMissedCurrent = false;
     el.feedbackBar.classList.add('hidden');
 
-    const total = state.deckIds.length;
-    const idx = state.deckIndex;
-    const q = getQuestionById(state.deckIds[idx]);
+    const sess = getSession();
+    const total = sess.deckIds.length;
+    const idx = sess.deckIndex;
+    const q = getQuestionById(sess.deckIds[idx]);
     if (!q) return;
 
     el.progressCount.textContent = `${idx + 1} / ${total}`;
     el.progressFill.style.width = `${Math.round(((idx + 1) / total) * 100)}%`;
 
     el.questionLabel.textContent = q.label;
-    const isWrongBefore = state.wrongIds.includes(q.id);
-    el.questionStatusTag.classList.toggle('hidden', !isWrongBefore);
+    const missCount = state.wrongCounts[q.id] || 0;
+    const isInWrongQueue = state.wrongIds.includes(q.id);
+    if (isInWrongQueue || missCount > 0) {
+      el.questionStatusTag.textContent = missCount > 1 ? `Hay sai (${missCount} lần)` : 'Hay sai';
+      el.questionStatusTag.classList.remove('hidden');
+    } else {
+      el.questionStatusTag.classList.add('hidden');
+    }
 
     const isSaved = state.bookmarkedIds.includes(q.id);
     el.btnBookmark.classList.toggle('active', isSaved);
     el.starOutline.classList.toggle('hidden', isSaved);
     el.starFilled.classList.toggle('hidden', !isSaved);
 
-    // Re-trigger subtle enter animation
     el.questionCard.style.animation = 'none';
     void el.questionCard.offsetWidth;
     el.questionCard.style.animation = '';
 
     el.questionText.textContent = q.question;
 
-    // Prepare options (with optional shuffling)
     let indexedOptions = q.options.map((text, originalIndex) => ({
       text,
       isCorrect: originalIndex === q.answerIndex,
@@ -386,12 +479,12 @@
   function handleOptionTap(visualIdx, btn) {
     if (isCardLocked) return;
     const opt = currentShuffledOptions[visualIdx];
-    const q = getQuestionById(state.deckIds[state.deckIndex]);
+    const sess = getSession();
+    const q = getQuestionById(sess.deckIds[sess.deckIndex]);
     if (!opt || !q) return;
 
     const allButtons = Array.from(el.optionsList.querySelectorAll('.option-btn'));
 
-    // If user already missed once and is now tapping the revealed green correct answer to advance
     if (hasMissedCurrent) {
       if (opt.isCorrect) {
         goToNextQuestion();
@@ -407,13 +500,18 @@
         if (b !== btn) b.classList.add('is-dimmed');
       });
 
-      state.stats.correct += 1;
-      state.stats.streak += 1;
-      if (state.stats.streak > state.stats.bestStreak) {
-        state.stats.bestStreak = state.stats.streak;
+      sess.correct += 1;
+      sess.streak += 1;
+      if (sess.streak > sess.bestStreak) {
+        sess.bestStreak = sess.streak;
       }
 
-      // If in "wrong" review mode and got it right first try, remove from wrongIds!
+      // Mark question as completed & saved in browser
+      if (!state.completedIds.includes(q.id)) {
+        state.completedIds.push(q.id);
+      }
+
+      // In wrong-review mode, answering right clears it from active wrong queue
       if (state.mode === 'wrong') {
         state.wrongIds = state.wrongIds.filter((id) => id !== q.id);
       }
@@ -433,7 +531,6 @@
         el.feedbackBar.classList.remove('hidden');
       }
     } else {
-      // Wrong choice! Highlight tapped as wrong, reveal correct answer in green, pause for memorization
       hasMissedCurrent = true;
       btn.classList.add('is-wrong');
       btn.querySelector('.option-status').textContent = '✗';
@@ -450,8 +547,9 @@
         }
       });
 
-      state.stats.wrong += 1;
-      state.stats.streak = 0;
+      sess.wrong += 1;
+      sess.streak = 0;
+      state.wrongCounts[q.id] = (state.wrongCounts[q.id] || 0) + 1;
       if (!state.wrongIds.includes(q.id)) {
         state.wrongIds.push(q.id);
       }
@@ -468,28 +566,48 @@
 
   function goToNextQuestion() {
     clearTimeout(autoNextTimer);
-    state.deckIndex += 1;
+    const sess = getSession();
+    sess.deckIndex += 1;
     saveState();
     renderCurrentView();
   }
 
   function showSummary() {
+    const sess = getSession();
     el.quizCardView.classList.add('hidden');
     el.emptyStateView.classList.add('hidden');
     el.summaryView.classList.remove('hidden');
 
-    const totalAttempts = state.stats.correct + state.stats.wrong;
-    const accuracy = totalAttempts > 0 ? Math.round((state.stats.correct / totalAttempts) * 100) : 100;
+    const totalAttempts = sess.correct + sess.wrong;
+    const accuracy = totalAttempts > 0 ? Math.round((sess.correct / totalAttempts) * 100) : 100;
 
-    el.progressCount.textContent = `${state.deckIds.length} / ${state.deckIds.length}`;
+    el.progressCount.textContent = `${sess.deckIds.length} / ${sess.deckIds.length}`;
     el.progressFill.style.width = '100%';
 
+    if (state.mode === 'all') {
+      const rem = getRemainingInPool(state.chunk).length;
+      el.summarySubtitle.textContent = rem === 0
+        ? 'Xuất sắc! Bạn đã hoàn thành toàn bộ câu hỏi trong phần này.'
+        : `Bạn đã đi qua ${sess.deckIds.length} câu, còn ${rem} câu chưa trả lời đúng.`;
+      el.btnRestartRound.textContent = rem === 0
+        ? 'Làm vòng mới (Đảo lại tất cả)'
+        : `Ôn tiếp ${rem} câu chưa xong`;
+    } else if (state.mode === 'wrong') {
+      el.summarySubtitle.textContent = state.wrongIds.length === 0
+        ? 'Bạn đã ôn thuộc hết các câu hay sai!'
+        : `Vẫn còn ${state.wrongIds.length} câu trong danh sách hay sai.`;
+      el.btnRestartRound.textContent = 'Ôn lại câu hay sai';
+    } else {
+      el.summarySubtitle.textContent = 'Bạn đã hoàn thành các câu đã đánh dấu.';
+      el.btnRestartRound.textContent = 'Ôn lại các câu đã lưu';
+    }
+
     el.sumAccuracy.textContent = `${accuracy}%`;
-    el.sumCorrect.textContent = state.stats.correct;
-    el.sumBestStreak.textContent = state.stats.bestStreak;
+    el.sumCorrect.textContent = sess.correct;
+    el.sumBestStreak.textContent = sess.bestStreak;
 
     const hasWrong = state.wrongIds.length > 0;
-    el.btnReviewWrong.classList.toggle('hidden', !hasWrong);
+    el.btnReviewWrong.classList.toggle('hidden', !hasWrong || state.mode === 'wrong');
     el.sumWrongCount.textContent = state.wrongIds.length;
   }
 
@@ -510,7 +628,8 @@
   }
 
   function toggleBookmarkCurrent() {
-    const q = getQuestionById(state.deckIds[state.deckIndex]);
+    const sess = getSession();
+    const q = getQuestionById(sess.deckIds[sess.deckIndex]);
     if (!q) return;
     const exists = state.bookmarkedIds.includes(q.id);
     if (exists) {
@@ -520,24 +639,41 @@
     }
     saveState();
     triggerVibrate(10);
-
-    const isSaved = !exists;
-    el.btnBookmark.classList.toggle('active', isSaved);
-    el.starOutline.classList.toggle('hidden', isSaved);
-    el.starFilled.classList.toggle('hidden', !isSaved);
     updateHeaderAndBadges();
-
-    // If currently in bookmarked mode and unbookmarked, re-render if needed on next
   }
 
   function switchMode(newMode) {
-    if (state.mode === newMode && newMode !== 'wrong') return;
+    clearTimeout(autoNextTimer);
     state.mode = newMode;
-    buildDeck(true);
+    const sess = getSession(newMode);
+
+    if (newMode === 'wrong') {
+      // If wrong session has finished or wrongIds changed from outside (e.g. missed new Qs in 'all'), rebuild
+      const sessSet = new Set(sess.deckIds);
+      const hasNewWrong = state.wrongIds.some((id) => !sessSet.has(id));
+      const allDone = sess.deckIndex >= sess.deckIds.length;
+      if (sess.deckIds.length === 0 || allDone || hasNewWrong) {
+        buildDeck('wrong', { resetStats: true });
+      }
+    } else if (newMode === 'bookmarked') {
+      const validSet = new Set(state.bookmarkedIds);
+      sess.deckIds = sess.deckIds.filter((id) => validSet.has(id));
+      const sessSet = new Set(sess.deckIds);
+      const hasNewSaved = state.bookmarkedIds.some((id) => !sessSet.has(id));
+      if (sess.deckIds.length === 0 || sess.deckIndex >= sess.deckIds.length || hasNewSaved) {
+        buildDeck('bookmarked', { resetStats: true });
+      }
+    } else {
+      // 'all' mode: resume exact saved position unless empty
+      if (sess.deckIds.length === 0) {
+        buildDeck('all', { onlyRemaining: true, resetStats: false });
+      }
+    }
+
+    saveState();
     renderCurrentView();
   }
 
-  // Settings sync
   function syncSettingsUI() {
     el.optShuffleQ.checked = state.settings.shuffleQuestions;
     el.optShuffleA.checked = state.settings.shuffleOptions;
@@ -548,6 +684,9 @@
     el.chunkBtns.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.chunk === state.chunk);
     });
+    if (el.remainingCount) {
+      el.remainingCount.textContent = getRemainingInPool(state.chunk).length;
+    }
   }
 
   function openModal(modal) {
@@ -558,17 +697,22 @@
     modal.classList.add('hidden');
   }
 
-  // Search / Dictionary rendering
   function renderSearchResults() {
     const query = normalizeVi(el.searchInput.value);
     el.btnClearSearch.classList.toggle('hidden', el.searchInput.value.length === 0);
 
+    const completedSet = new Set(state.completedIds);
+    const wrongSet = new Set(state.wrongIds);
+    const savedSet = new Set(state.bookmarkedIds);
+
     let items = ALL_QUESTIONS;
-    if (searchFilter === 'wrong') {
-      const wrongSet = new Set(state.wrongIds);
+    if (searchFilter === 'todo') {
+      items = items.filter((q) => !completedSet.has(q.id));
+    } else if (searchFilter === 'done') {
+      items = items.filter((q) => completedSet.has(q.id));
+    } else if (searchFilter === 'wrong') {
       items = items.filter((q) => wrongSet.has(q.id));
     } else if (searchFilter === 'bookmarked') {
-      const savedSet = new Set(state.bookmarkedIds);
       items = items.filter((q) => savedSet.has(q.id));
     }
 
@@ -588,10 +732,21 @@
     items.forEach((q) => {
       const card = document.createElement('div');
       card.className = 'dict-item';
-      const isSaved = state.bookmarkedIds.includes(q.id);
+      const isSaved = savedSet.has(q.id);
+      const isDone = completedSet.has(q.id);
+      const missCount = state.wrongCounts[q.id] || 0;
+
+      const pillsHtml = [
+        isDone ? `<span class="dict-pill done">✓ Đã xong</span>` : '',
+        missCount > 0 ? `<span class="dict-pill wrong">Sai ${missCount} lần</span>` : '',
+      ].join('');
+
       card.innerHTML = `
         <div class="dict-head">
-          <span class="dict-label">${q.label}</span>
+          <div class="dict-meta">
+            <span class="dict-label">${q.label}</span>
+            ${pillsHtml}
+          </div>
           <button class="dict-star" type="button" aria-label="Lưu">${isSaved ? '⭐' : '☆'}</button>
         </div>
         <div class="dict-q"></div>
@@ -618,7 +773,6 @@
     el.searchResults.appendChild(frag);
   }
 
-  // Event Listeners
   function bindEvents() {
     el.btnTheme.addEventListener('click', () => {
       state.theme = state.theme === 'dark' ? 'light' : 'dark';
@@ -656,7 +810,16 @@
     el.btnBackAll.addEventListener('click', () => switchMode('all'));
     el.btnReviewWrong.addEventListener('click', () => switchMode('wrong'));
     el.btnRestartRound.addEventListener('click', () => {
-      buildDeck(true);
+      if (state.mode === 'all') {
+        const rem = getRemainingInPool(state.chunk).length;
+        if (rem === 0) {
+          const poolSet = new Set(getPoolIds('all', state.chunk));
+          state.completedIds = state.completedIds.filter((id) => !poolSet.has(id));
+        }
+        buildDeck('all', { onlyRemaining: rem > 0, resetStats: true });
+      } else {
+        buildDeck(state.mode, { resetStats: true });
+      }
       renderCurrentView();
     });
 
@@ -666,11 +829,10 @@
       });
     });
 
-    // Settings controls
     el.optShuffleQ.addEventListener('change', (e) => {
       state.settings.shuffleQuestions = e.target.checked;
       saveState();
-      buildDeck(false);
+      buildDeck(state.mode, { onlyRemaining: state.mode === 'all', resetStats: false });
       renderCurrentView();
     });
 
@@ -704,30 +866,43 @@
       btn.addEventListener('click', () => {
         state.chunk = btn.dataset.chunk;
         state.mode = 'all';
+        buildDeck('all', { onlyRemaining: true, resetStats: false });
         syncSettingsUI();
-        buildDeck(true);
         renderCurrentView();
         closeModal(el.settingsModal);
       });
     });
 
-    el.btnReshuffleNow.addEventListener('click', () => {
-      buildDeck(true);
+    el.btnShuffleRemaining.addEventListener('click', () => {
+      state.mode = 'all';
+      const rem = getRemainingInPool(state.chunk).length;
+      if (rem === 0) {
+        const poolSet = new Set(getPoolIds('all', state.chunk));
+        state.completedIds = state.completedIds.filter((id) => !poolSet.has(id));
+      }
+      buildDeck('all', { onlyRemaining: rem > 0, resetStats: false });
+      renderCurrentView();
+      closeModal(el.settingsModal);
+    });
+
+    el.btnResetAllProgress.addEventListener('click', () => {
+      const poolSet = new Set(getPoolIds('all', state.chunk));
+      state.completedIds = state.completedIds.filter((id) => !poolSet.has(id));
+      state.mode = 'all';
+      buildDeck('all', { onlyRemaining: false, resetStats: true });
       renderCurrentView();
       closeModal(el.settingsModal);
     });
 
     el.btnClearWrong.addEventListener('click', () => {
       state.wrongIds = [];
+      state.wrongCounts = {};
+      state.sessions.wrong = createEmptySession();
       saveState();
-      if (state.mode === 'wrong') {
-        buildDeck(true);
-      }
       renderCurrentView();
       closeModal(el.settingsModal);
     });
 
-    // Search
     el.searchInput.addEventListener('input', renderSearchResults);
     el.btnClearSearch.addEventListener('click', () => {
       el.searchInput.value = '';
@@ -744,15 +919,14 @@
     });
   }
 
-  // Register Service Worker for offline PWA support
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
 
-  // Init
   applyTheme();
-  if (!state.deckIds || state.deckIds.length === 0) {
-    buildDeck(true);
+  const initialSess = getSession(state.mode);
+  if (!initialSess.deckIds || initialSess.deckIds.length === 0) {
+    buildDeck(state.mode, { onlyRemaining: state.mode === 'all', resetStats: true });
   }
   bindEvents();
   renderCurrentView();
